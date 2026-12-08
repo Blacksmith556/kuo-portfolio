@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan, Locate, Grasp: Cup Pickup with a Kinova Gen3 Lite</title>
+<meta name="description" content="A Kinova arm with a wrist depth camera scans a table, finds cups, and picks one up.">
+<style>
+  :root { --ink: #1f2328; --muted: #57606a; --line: #d8dee4; --bg: #f7f8fa; --card: #ffffff; --accent: #2a78d6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         font-size: 17px; line-height: 1.65; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 24px 72px; }
+  h1 { font-size: 2rem; line-height: 1.25; margin: 0 0 12px; }
+  .summary { font-size: 1.15rem; color: var(--muted); margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  p { margin: 0 0 16px; }
+  video, img { display: block; max-width: 100%; height: auto; border-radius: 8px; background: #000; }
+  video { width: 100%; }
+  figure { margin: 24px 0; }
+  figure img { margin: 0 auto; background: var(--card); border: 1px solid var(--line); }
+  figure.tall img { max-height: 720px; width: auto; }
+  figcaption { margin-top: 8px; font-size: 0.9rem; color: var(--muted); text-align: center; }
+  .table-wrap { overflow-x: auto; margin: 24px 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td:nth-child(2) { white-space: normal; min-width: 180px; }
+  th { background: #eef1f4; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  ul { margin: 0 0 16px; padding-left: 22px; }
+  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.95rem; }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    main { padding: 28px 16px 48px; }
+    h1 { font-size: 1.55rem; }
+    h2 { margin-top: 36px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scan, Locate, Grasp: Cup Pickup with a Kinova Gen3 Lite</h1>
+  <p class="summary">A Kinova arm with a wrist depth camera scans a table, finds cups, and picks one up.</p>
+
+  <h2>Video</h2>
+  <video controls preload="metadata" playsinline>
+    <source src="kuo_video.mp4" type="video/mp4">
+    Your browser cannot play this video. <a href="kuo_video.mp4">Download the video</a>.
+  </video>
+
+  <h2>My role</h2>
+  <p>I planned how the wrist camera moves over the table. I designed five scan paths and tested them in a Gazebo simulation with the arm, an RGB-D camera, a table and three cups. I wrote the tools that record each scan and export it as a TUM RGB-D dataset, which my teammates used for cup localization and SLAM. I also wrote the real-robot recording mode and ran the scan on the real arm. The P4 sweep scan was used for the demo, where the robot found the red cup and picked it up.</p>
+
+  <h2>How the scan paths work</h2>
+  <p>Each path is a list of camera views, and each view is a camera position and a direction to look at. For every view I solve inverse kinematics with the camera roll left free, which gives the solver more room to find a good arm pose. I only keep poses that stay at least 9 degrees from every joint limit and at least 5.5 cm above the table. The camera is tilted 20 degrees away from the gripper so the fingers do not block the image.</p>
+
+  <figure>
+    <a href="images/scan_paths_3d.png"><img src="images/scan_paths_3d.png" alt="The five scan paths" width="2550" height="663"></a>
+    <figcaption>The five scan paths</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Path</th><th>Idea</th><th>Views</th><th>Scan time</th><th>Table covered</th><th>Cup surface seen</th><th>Cup seen from 2+ angles</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>P1 raster</td><td>top-down grid, 40 cm high</td><td>6</td><td>23 s</td><td>100%</td><td>46%</td><td>18%</td></tr>
+        <tr><td>P2 arc</td><td>arc around the workspace</td><td>7</td><td>27 s</td><td>92%</td><td>49%</td><td>36%</td></tr>
+        <tr><td>P3 dome</td><td>two rings at different heights</td><td>7</td><td>35 s</td><td>98%</td><td>60%</td><td>47%</td></tr>
+        <tr><td>P4 sweep</td><td>one straight angled pass</td><td>5</td><td>19 s</td><td>100%</td><td>58%</td><td>42%</td></tr>
+        <tr><td>P5 pan</td><td>camera stays put, only rotates</td><td>5</td><td>14 s</td><td>100%</td><td>32%</td><td>0%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>These numbers are estimates made before running the paths. P4 sweep sees almost as much of the cups as P3 dome in about half the time, so we used it for the demo.</p>
+
+  <h2>Real robot result</h2>
+  <p>We ran the P4 sweep on the real Gen3 Lite with a RealSense D435i on the wrist. The scan gave 970 RGB-D frames. Cup localization found the red cup in 92 of them, and the robot picked it up with a top-down grasp. The green cup was too far away for a top-down grasp, and the blue cup was not tried.</p>
+
+  <figure class="tall">
+    <a href="images/real_views.png"><img src="images/real_views.png" alt="Color and depth at the five views of the real scan"></a>
+    <figcaption>Color and depth at the five views of the real scan</figcaption>
+  </figure>
+
+  <figure>
+    <a href="images/cup_detection.png"><img src="images/cup_detection.png" alt="Cup detection on one frame of the real scan"></a>
+    <figcaption>Cup detection on one frame of the real scan</figcaption>
+  </figure>
+
+  <figure class="tall">
+    <a href="images/still_grasp.png"><img src="images/still_grasp.png" alt="The arm lifts the red cup"></a>
+    <figcaption>The arm lifts the red cup</figcaption>
+  </figure>
+
+  <h2>What I learned</h2>
+  <p><strong>Calibration matters more than the path.</strong> In simulation the camera pose was exact and the cups were found within 0.4 mm. On the real robot we used design values for the camera mount, and the table came out tilted by about 17 degrees.</p>
+  <p><strong>A path that works in simulation still needs a check on the real robot.</strong> The gripper covered about 2% of the image in simulation and 15-20% on the real robot. A slow test run and a look at the images showed this quickly.</p>
+
+  <h2>Team</h2>
+  <ul>
+    <li>Steven Tang: cup localization</li>
+    <li>Rui Qin: SLAM and grasping</li>
+    <li>Kuo Yang: scan path planning</li>
+  </ul>
+
+  <footer>Course: ME 555, Duke University, Fall 2026.</footer>
+</main>
+</body>
+</html>
